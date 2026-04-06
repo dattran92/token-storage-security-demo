@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Attacker Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0a0a0a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 2rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid #1a1a1a;
+    }
+
+    .header-left h1 { font-size: 1.4rem; font-weight: 700; color: #f87171; }
+    .header-left p  { font-size: .82rem; color: #64748b; margin-top: .25rem; }
+
+    .status-bar { display: flex; align-items: center; gap: 1.5rem; }
+
+    .stat { display: flex; flex-direction: column; align-items: center; gap: .1rem; }
+    .stat-value { font-size: 1.4rem; font-weight: 700; color: #f87171; line-height: 1; }
+    .stat-label { font-size: .7rem; color: #64748b; text-transform: uppercase; letter-spacing: .05em; }
+
+    .pulse { display: flex; align-items: center; gap: .4rem; font-size: .78rem; color: #64748b; }
+    .pulse-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: #4ade80;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    .pulse-dot.paused { background: #64748b; animation: none; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: .4; transform: scale(.8); }
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 0;
+      border-bottom: 1px solid #1e1e1e;
+      margin-bottom: 1.25rem;
+    }
+
+    .tab-btn {
+      padding: .6rem 1.25rem;
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: #64748b;
+      font-size: .85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color .15s, border-color .15s;
+      margin-bottom: -1px;
+    }
+    .tab-btn:hover { color: #94a3b8; }
+    .tab-btn.active { color: #f87171; border-bottom-color: #f87171; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      margin-bottom: 1.25rem;
+    }
+
+    button {
+      padding: .4rem .9rem;
+      border: none;
+      border-radius: .35rem;
+      font-size: .82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    button:hover { opacity: .8; }
+
+    .btn-danger { background: #7f1d1d; color: #fca5a5; border: 1px solid #991b1b; }
+    .btn-ghost  { background: #1a1a1a; color: #94a3b8; border: 1px solid #262626; }
+
+    .countdown { font-size: .78rem; color: #475569; margin-left: auto; }
+    .countdown span { color: #94a3b8; font-weight: 600; }
+
+    .empty-state { text-align: center; padding: 4rem 2rem; color: #334155; }
+    .empty-state .icon { font-size: 2.5rem; margin-bottom: .75rem; }
+    .empty-state p { font-size: .9rem; }
+
+    /* XSS entries */
+    .entry {
+      background: #111;
+      border: 1px solid #1e1e1e;
+      border-left: 3px solid #7f1d1d;
+      border-radius: .5rem;
+      padding: 1rem 1.25rem;
+      margin-bottom: .75rem;
+    }
+
+    .entry.new { border-left-color: #f87171; animation: highlight .6s ease; }
+
+    @keyframes highlight {
+      0%   { background: #2d0a0a; border-left-color: #f87171; }
+      100% { background: #111;    border-left-color: #7f1d1d; }
+    }
+
+    /* Extension entries */
+    .ext-entry {
+      background: #111;
+      border: 1px solid #1e1e1e;
+      border-left: 3px solid #7c3aed;
+      border-radius: .5rem;
+      padding: 1rem 1.25rem;
+      margin-bottom: .75rem;
+    }
+
+    .ext-entry.new { border-left-color: #a78bfa; animation: highlightExt .6s ease; }
+
+    @keyframes highlightExt {
+      0%   { background: #1a0a2e; border-left-color: #a78bfa; }
+      100% { background: #111;    border-left-color: #7c3aed; }
+    }
+
+    .entry-header {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem;
+    }
+
+    .entry-id   { font-size: .7rem; color: #475569; font-family: monospace; }
+    .entry-time { font-size: .75rem; color: #f87171; font-weight: 600; }
+    .entry-time.ext { color: #a78bfa; }
+
+    .entry-meta { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: .75rem; }
+    .meta-item  { display: flex; flex-direction: column; gap: .15rem; }
+    .meta-label { font-size: .68rem; color: #475569; text-transform: uppercase; letter-spacing: .05em; }
+    .meta-value { font-size: .8rem; color: #94a3b8; font-family: monospace; }
+
+    .section-label {
+      font-size: .68rem;
+      color: #475569;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      margin-bottom: .35rem;
+      margin-top: .75rem;
+    }
+    .section-label:first-of-type { margin-top: 0; }
+
+    .token-value {
+      background: #0a0a0a;
+      border: 1px solid #1e1e1e;
+      border-radius: .35rem;
+      padding: .6rem .75rem;
+      font-family: monospace;
+      font-size: .72rem;
+      color: #fca5a5;
+      word-break: break-all;
+      line-height: 1.5;
+      position: relative;
+    }
+
+    .cookie-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: monospace;
+      font-size: .72rem;
+      margin-top: .25rem;
+    }
+
+    .cookie-table th {
+      text-align: left;
+      padding: .3rem .5rem;
+      background: #0a0a0a;
+      color: #475569;
+      font-size: .65rem;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    .cookie-table td {
+      padding: .35rem .5rem;
+      border-top: 1px solid #1a1a1a;
+      color: #94a3b8;
+      word-break: break-all;
+    }
+
+    .cookie-table tr:hover td { background: #0f0f0f; }
+
+    .badge {
+      display: inline-block;
+      padding: .1rem .4rem;
+      border-radius: 999px;
+      font-size: .65rem;
+      font-weight: 700;
+    }
+
+    .badge-httponly { background: #7c3aed33; color: #a78bfa; border: 1px solid #7c3aed66; }
+    .badge-visible  { background: #1e293b;   color: #64748b; border: 1px solid #334155; }
+
+    .copy-btn {
+      position: absolute; top: .4rem; right: .4rem;
+      padding: .2rem .5rem; font-size: .68rem;
+      background: #1e1e1e; color: #64748b;
+      border: 1px solid #262626; border-radius: .25rem; cursor: pointer;
+    }
+    .copy-btn:hover { color: #e2e8f0; }
+    .copy-btn.copied { color: #4ade80; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>Attacker Dashboard</h1>
+    <p>Receives stolen data from XSS attacks and malicious extension — port 3099</p>
+  </div>
+  <div class="status-bar">
+    <div class="stat">
+      <div class="stat-value" id="xss-count">0</div>
+      <div class="stat-label">XSS Stolen</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value" id="riding-count">0</div>
+      <div class="stat-label">Session Riding</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value" id="ext-count">0</div>
+      <div class="stat-label">Ext Harvested</div>
+    </div>
+    <div class="pulse">
+      <div class="pulse-dot" id="pulse-dot"></div>
+      <span id="poll-label">Polling</span>
+    </div>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="switchTab('xss')">XSS Stolen Tokens</button>
+  <button class="tab-btn" onclick="switchTab('riding')">Session Riding</button>
+  <button class="tab-btn" onclick="switchTab('ext')">Extension Harvest</button>
+</div>
+
+<div class="controls">
+  <button class="btn-ghost" id="toggle-btn" onclick="togglePolling()">Pause</button>
+  <button class="btn-danger" onclick="clearDisplay()">Clear Display</button>
+  <div class="countdown">Next refresh in <span id="countdown">5</span>s</div>
+</div>
+
+<div id="panel-xss" class="tab-panel active">
+  <div id="feed-xss"></div>
+</div>
+
+<div id="panel-riding" class="tab-panel">
+  <div id="feed-riding"></div>
+</div>
+
+<div id="panel-ext" class="tab-panel">
+  <div id="feed-ext"></div>
+</div>
+
+<script>
+  const POLL_INTERVAL = 5000;
+
+  let polling   = true;
+  let timer     = null;
+  let countdown = POLL_INTERVAL / 1000;
+  let seenXss    = new Set();
+  let seenRiding = new Set();
+  let seenExt    = new Set();
+  let activeTab  = 'xss';
+
+  const TABS = ['xss', 'riding', 'ext'];
+
+  function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+      btn.classList.toggle('active', TABS[i] === tab);
+    });
+    TABS.forEach(t => {
+      document.getElementById(`panel-${t}`).classList.toggle('active', t === tab);
+    });
+  }
+
+  function togglePolling() {
+    polling = !polling;
+    document.getElementById('toggle-btn').textContent = polling ? 'Pause' : 'Resume';
+    document.getElementById('pulse-dot').classList.toggle('paused', !polling);
+    document.getElementById('poll-label').textContent = polling ? 'Polling' : 'Paused';
+    if (polling) poll();
+  }
+
+  function clearDisplay() {
+    document.getElementById('feed-xss').innerHTML = '';
+    document.getElementById('feed-riding').innerHTML = '';
+    document.getElementById('feed-ext').innerHTML = '';
+    seenXss.clear();
+    seenRiding.clear();
+    seenExt.clear();
+  }
+
+  function formatDate(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString() + ' ' + d.toLocaleTimeString();
+  }
+
+  function copyText(text, btn) {
+    navigator.clipboard.writeText(text).then(() => {
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 2000);
+    });
+  }
+
+  // --- XSS entry renderer ---
+  function renderXssEntry(entry, isNew) {
+    const div = document.createElement('div');
+    div.className = 'entry' + (isNew ? ' new' : '');
+    div.id = `xss-${entry.id}`;
+    div.innerHTML = `
+      <div class="entry-header">
+        <span class="entry-id">#${entry.id}</span>
+        <span class="entry-time">${formatDate(entry.at)}</span>
+      </div>
+      <div class="entry-meta">
+        <div class="meta-item">
+          <span class="meta-label">Origin</span>
+          <span class="meta-value">${entry.origin}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">IP</span>
+          <span class="meta-value">${entry.ip}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">User Agent</span>
+          <span class="meta-value">${entry.userAgent.slice(0, 60)}${entry.userAgent.length > 60 ? '…' : ''}</span>
+        </div>
+      </div>
+      <div class="section-label">Stolen JWT</div>
+      <div class="token-value">
+        <button class="copy-btn" onclick="copyText('${entry.token}', this)">Copy</button>
+        ${entry.token ?? '<span style="color:#475569;font-style:italic">null</span>'}
+      </div>
+    `;
+    return div;
+  }
+
+  // --- Session riding entry renderer ---
+  function renderRidingEntry(entry, isNew) {
+    const div = document.createElement('div');
+    div.className = 'ext-entry' + (isNew ? ' new' : '');
+    div.id = `riding-${entry.id}`;
+
+    const rows = Object.entries(entry.data).map(([k, v]) => `
+      <tr>
+        <td style="color:#94a3b8;">${k}</td>
+        <td style="color:#fcd34d;">${v}</td>
+      </tr>
+    `).join('');
+
+    div.innerHTML = `
+      <div class="entry-header">
+        <span class="entry-id">#${entry.id}</span>
+        <span class="entry-time ext">${formatDate(entry.at)}</span>
+      </div>
+      <div class="entry-meta">
+        <div class="meta-item">
+          <span class="meta-label">Source</span>
+          <span class="meta-value">${entry.source}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Origin</span>
+          <span class="meta-value">${entry.origin}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">IP</span>
+          <span class="meta-value">${entry.ip}</span>
+        </div>
+      </div>
+      <div class="section-label">
+        Exfiltrated API response
+        <span class="badge badge-httponly" style="margin-left:.4rem; background:#78350f33; color:#fcd34d; border-color:#78350f66;">token not stolen — data was</span>
+      </div>
+      <table class="cookie-table">
+        <thead><tr><th>Field</th><th>Value</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+    return div;
+  }
+
+  // --- Extension entry renderer ---
+  function renderExtEntry(entry, isNew) {
+    const div = document.createElement('div');
+    div.className = 'ext-entry' + (isNew ? ' new' : '');
+    div.id = `ext-${entry.id}`;
+
+    const httpOnlyCookies = entry.allCookies.filter(c => c.httpOnly);
+    const visibleCookies  = entry.allCookies.filter(c => !c.httpOnly);
+
+    const renderCookieRows = (cookies) => cookies.map(c => `
+      <tr>
+        <td>${c.domain}</td>
+        <td>${c.name}</td>
+        <td style="color:#fca5a5; max-width:300px; overflow:hidden; text-overflow:ellipsis;">${c.value}</td>
+        <td>
+          <span class="badge ${c.httpOnly ? 'badge-httponly' : 'badge-visible'}">
+            ${c.httpOnly ? 'httpOnly' : 'visible'}
+          </span>
+        </td>
+      </tr>
+    `).join('');
+
+    const renderLsRows = (items) => items.map(i => `
+      <tr>
+        <td>${i.key}</td>
+        <td style="color:#fca5a5; max-width:400px; overflow:hidden; text-overflow:ellipsis;">${i.value}</td>
+      </tr>
+    `).join('');
+
+    div.innerHTML = `
+      <div class="entry-header">
+        <span class="entry-id">#${entry.id}</span>
+        <span class="entry-time ext">${formatDate(entry.at)}</span>
+      </div>
+      <div class="entry-meta">
+        <div class="meta-item">
+          <span class="meta-label">Tab URL</span>
+          <span class="meta-value">${entry.tabUrl}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">IP</span>
+          <span class="meta-value">${entry.ip}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">User Agent</span>
+          <span class="meta-value">${entry.userAgent.slice(0, 60)}${entry.userAgent.length > 60 ? '…' : ''}</span>
+        </div>
+      </div>
+
+      ${entry.localStorage.length > 0 ? `
+        <div class="section-label">localStorage (${entry.localStorage.length} keys)</div>
+        <table class="cookie-table">
+          <thead><tr><th>Key</th><th>Value</th></tr></thead>
+          <tbody>${renderLsRows(entry.localStorage)}</tbody>
+        </table>
+      ` : ''}
+
+      ${entry.allCookies.length > 0 ? `
+        <div class="section-label">
+          Cookies via chrome.cookies API — ${httpOnlyCookies.length} httpOnly
+          <span class="badge badge-httponly" style="margin-left:.4rem;">bypasses Method 2</span>
+        </div>
+        <table class="cookie-table">
+          <thead><tr><th>Domain</th><th>Name</th><th>Value</th><th>Flag</th></tr></thead>
+          <tbody>${renderCookieRows(entry.allCookies)}</tbody>
+        </table>
+      ` : ''}
+
+      ${entry.localStorage.length === 0 && entry.allCookies.length === 0 ? `
+        <div style="font-size:.8rem; color:#475569; font-style:italic;">No token-like data found on this sweep.</div>
+      ` : ''}
+    `;
+    return div;
+  }
+
+  function renderEmpty(msg) {
+    return `<div class="empty-state"><div class="icon">🎯</div><p>${msg}</p></div>`;
+  }
+
+  async function poll() {
+    if (!polling) return;
+
+    try {
+      const [xssRes, ridingRes, extRes] = await Promise.all([
+        fetch('/stolen'),
+        fetch('/stolen-session-riding'),
+        fetch('/stolen-extension'),
+      ]);
+      const [xssData, ridingData, extData] = await Promise.all([
+        xssRes.json(), ridingRes.json(), extRes.json(),
+      ]);
+
+      document.getElementById('xss-count').textContent    = xssData.length;
+      document.getElementById('riding-count').textContent = ridingData.length;
+      document.getElementById('ext-count').textContent    = extData.length;
+
+      // --- XSS feed ---
+      const xssFeed = document.getElementById('feed-xss');
+      if (xssData.length === 0 && !seenXss.size) {
+        xssFeed.innerHTML = renderEmpty('No stolen tokens yet.<br>Go to <strong>Method 1</strong>, log in, then click "Run Simulated XSS".');
+      } else {
+        if (xssFeed.querySelector('.empty-state')) xssFeed.innerHTML = '';
+        xssData.filter(e => !seenXss.has(e.id)).forEach(entry => {
+          seenXss.add(entry.id);
+          xssFeed.insertBefore(renderXssEntry(entry, true), xssFeed.firstChild);
+        });
+      }
+
+      // --- Session riding feed ---
+      const ridingFeed = document.getElementById('feed-riding');
+      if (ridingData.length === 0 && !seenRiding.size) {
+        ridingFeed.innerHTML = renderEmpty('No session riding data yet.<br>Go to <strong>Method 2</strong>, log in, then click "Run Session Riding Attack".');
+      } else {
+        if (ridingFeed.querySelector('.empty-state')) ridingFeed.innerHTML = '';
+        ridingData.filter(e => !seenRiding.has(e.id)).forEach(entry => {
+          seenRiding.add(entry.id);
+          ridingFeed.insertBefore(renderRidingEntry(entry, true), ridingFeed.firstChild);
+        });
+      }
+
+      // --- Extension feed ---
+      const extFeed = document.getElementById('feed-ext');
+      if (extData.length === 0 && !seenExt.size) {
+        extFeed.innerHTML = renderEmpty('No extension harvests yet.<br>Load <strong>malicious-extension/</strong> in Chrome via "Load unpacked", then browse any site.');
+      } else {
+        if (extFeed.querySelector('.empty-state')) extFeed.innerHTML = '';
+        extData.filter(e => !seenExt.has(e.id)).forEach(entry => {
+          seenExt.add(entry.id);
+          extFeed.insertBefore(renderExtEntry(entry, true), extFeed.firstChild);
+        });
+      }
+
+      // Remove highlight after animation
+      setTimeout(() => {
+        document.querySelectorAll('.entry.new, .ext-entry.new')
+          .forEach(el => el.classList.remove('new'));
+      }, 700);
+
+    } catch (err) {
+      console.error('Poll error:', err.message);
+    }
+  }
+
+  function startCountdown() {
+    countdown = POLL_INTERVAL / 1000;
+    clearInterval(timer);
+    timer = setInterval(() => {
+      if (!polling) return;
+      countdown--;
+      document.getElementById('countdown').textContent = countdown;
+      if (countdown <= 0) {
+        countdown = POLL_INTERVAL / 1000;
+        poll();
+      }
+    }, 1000);
+  }
+
+  poll();
+  startCountdown();
+</script>
+
+</body>
+</html>

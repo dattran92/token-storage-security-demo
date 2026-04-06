@@ -1,0 +1,20 @@
+{
+  "name": "token-storage-demo",
+  "version": "1.0.0",
+  "description": "Demo: localStorage vs httpOnly proxy token storage security comparison",
+  "scripts": {
+    "start:api": "node api-server.js",
+    "start:method1": "node method1-server.js",
+    "start:method2": "node method2-proxy.js",
+    "start:method3": "node method3-server.js",
+    "start": "concurrently -n \"api:3010,method1:3011,method2:3012,method3:3013\" -c blue,green,magenta,yellow \"npm run start:api\" \"npm run start:method1\" \"npm run start:method2\" \"npm run start:method3\""
+  },
+  "dependencies": {
+    "concurrently": "^8.2.0",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "express": "^4.18.0",
+    "jsonwebtoken": "^9.0.0",
+    "uuid": "^9.0.0"
+  }
+}
