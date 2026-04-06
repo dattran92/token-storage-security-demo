@@ -1,5 +1,7 @@
 # Token Storage Security Demo
 
+> **Educational use only.** This project exists to demonstrate common web security vulnerabilities in a controlled environment. Do not use any of these techniques against systems you do not own or have explicit written permission to test. The authors accept no responsibility for misuse.
+
 An interactive demonstration of how authentication tokens can be stolen depending on where they are stored, and the trade-offs between common storage strategies.
 
 ## What This Covers
@@ -31,8 +33,8 @@ An interactive demonstration of how authentication tokens can be stolen dependin
     ├── method2-proxy.js     # Proxy server for Method 2 (port 3012)
     ├── method3-server.js    # Static server for Method 3 (port 3013)
     ├── method1/index.html   # localStorage
-    ├── method2/index.html   # HttpOnly cookie via proxy
-    └── method3/index.html   # Client-side cookie
+    ├── method2/index.html   # Client-side cookie
+    └── method3/index.html   # HttpOnly cookie via proxy
 ```
 
 ---
@@ -91,25 +93,7 @@ The token is exfiltrated and can be replayed from any machine. Logging out remov
 
 ---
 
-### Method 2 — HttpOnly cookie via proxy (port 3012)
-
-A Node proxy sits between the SPA and the real API. The JWT never reaches the browser.
-
-```
-Browser → POST /login → Proxy → API → JWT
-                       Proxy stores JWT in memory
-Browser ← Set-Cookie: session_id=<uuid>; HttpOnly; SameSite=Strict
-```
-
-On subsequent requests the browser sends the cookie automatically. The proxy looks up the JWT by session ID and forwards it to the API.
-
-**Protection:** `HttpOnly` cookies cannot be read via `document.cookie`. An XSS payload that tries to steal the token finds nothing.
-
-**Residual risk:** XSS can still *use* the session by making requests from within the page (session riding). Mitigations: Content Security Policy, CSRF tokens.
-
----
-
-### Method 3 — Client-side cookie (port 3013)
+### Method 2 — Client-side cookie (port 3012)
 
 A common misconception is that storing the token in a cookie (rather than `localStorage`) improves security. This method demonstrates that it does not, if the cookie is set by JavaScript:
 
@@ -125,6 +109,24 @@ const stolen = document.cookie.match(/access_token=([^;]+)/)?.[1];
 ```
 
 **Verdict:** client-side cookie storage is functionally equivalent to `localStorage` from an XSS perspective.
+
+---
+
+### Method 3 — HttpOnly cookie via proxy (port 3013)
+
+A Node proxy sits between the SPA and the real API. The JWT never reaches the browser.
+
+```
+Browser → POST /login → Proxy → API → JWT
+                       Proxy stores JWT in memory
+Browser ← Set-Cookie: session_id=<uuid>; HttpOnly; SameSite=Strict
+```
+
+On subsequent requests the browser sends the cookie automatically. The proxy looks up the JWT by session ID and forwards it to the API.
+
+**Protection:** `HttpOnly` cookies cannot be read via `document.cookie`. An XSS payload that tries to steal the token finds nothing.
+
+**Residual risk:** XSS can still *use* the session by making requests from within the page (session riding). Mitigations: Content Security Policy, CSRF tokens.
 
 ---
 
@@ -158,10 +160,36 @@ The dashboard polls every 5 seconds and displays results newest-first.
 
 ## Threat Comparison
 
-| Threat | Method 1 (localStorage) | Method 3 (JS cookie) | Method 2 (HttpOnly proxy) |
+| Threat | Method 1 (localStorage) | Method 2 (JS cookie) | Method 3 (HttpOnly proxy) |
 |---|:---:|:---:|:---:|
 | Token readable by XSS | Yes | Yes | No |
 | Token stealable and remotely replayable | Yes | Yes | No |
 | Session usable by XSS (session riding) | Yes | Yes | Yes |
 | Token readable by malicious extension | Yes | Yes | Yes (via `chrome.cookies`) |
 | Logout immediately invalidates session | No | No | Yes (server deletes token) |
+
+---
+
+## License
+
+MIT License
+
+Copyright (c) 2024 token-storage-security-demo contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
